@@ -103,6 +103,26 @@ Chaque zone contient aussi :
 - Écran de fin avec statistiques (temps de jeu, combats, niveau…).
 - Minicarte, suivi des quêtes en cours, notifications, transitions en fondu.
 
+### Style graphique low poly
+
+Tout le décor et les personnages sont des **meshes low poly générés par le code** : des facettes planes et des couleurs unies, sans aucun asset importé.
+
+- Chaque zone est une **île flottante** posée dans le vide, avec un relief facetté, des falaises et du décor autour de la carte :
+  - le Bureau a des plantes en pot ;
+  - le Réseau Local a des arbres d'automne ;
+  - le Datacenter a des baies de serveurs ;
+  - le Noyau a des cristaux.
+- Les murs sont des blocs de hauteurs variées, coiffés d'un chanfrein. Le flux de données a une surface d'eau facettée. Les zones de rencontres sont couvertes de hautes herbes.
+- Le héros et les PNJ ont des corps hexagonaux et des têtes à 20 faces. Les accessoires dépendent du rôle :
+  - les donneurs de quête portent une casquette ;
+  - les marchands portent une caisse dans le dos ;
+  - les soigneurs sont des programmes, avec une antenne, une visière et une croix ;
+  - les sages portent un chapeau pointu et une barbe.
+- Les boss sont des noyaux hérissés de pointes, avec un œil. Les coffres, les terminaux et les téléporteurs ont aussi leur modèle.
+- Le héros se dandine en marchant et respire au repos.
+
+Ce rendu utilise le plugin **ProceduralMeshComponent**, livré avec Unreal Engine et activé dans `KernelQuest.uproject`.
+
 ### Musique et bruitages
 
 Tout le son est **synthétisé par le code** au lancement du jeu, façon console 8 bits. Il n'y a aucun fichier audio.
@@ -124,7 +144,8 @@ Tout se trouve dans `Source/KernelQuest/` :
 | `KQDatabase.h/.cpp` | **Tout le contenu du jeu** : classes, compétences, objets, menaces, quêtes, cartes ASCII |
 | `KQGameMode.h/.cpp` | Machine à états (titre, exploration, dialogue, combat, menu, boutique, game over, fin), quêtes, progression, inventaire, sauvegarde |
 | `KQCombat.h/.cpp` | Moteur de combat au tour par tour (actions, IA ennemie, altérations, récompenses) |
-| `KQWorldBuilder.h/.cpp` | Construit le monde 3D à partir de la carte ASCII (meshes instanciés, PNJ, étiquettes, éclairage) |
+| `KQLowPoly.h/.cpp` | Générateur de meshes low poly : pavés, prismes, icosaèdres, personnages complets |
+| `KQWorldBuilder.h/.cpp` | Construit le monde 3D low poly à partir de la carte ASCII (île, murs, décor par zone, PNJ, boss, étiquettes, éclairage) |
 | `KQPlayerPawn.h/.cpp` | Héros : déplacement case par case animé, caméra isométrique |
 | `KQPlayerController.h/.cpp` | Entrées clavier (AZERTY et QWERTY) et manette |
 | `KQHUD.h/.cpp` | Toute l'interface, dessinée sur le Canvas |
@@ -149,6 +170,8 @@ Tout se passe dans `KQDatabase.cpp` :
 
 Dans `KQSynth.cpp`, la fonction `MakeTrackDefs()` décrit chaque morceau : tempo, tonalité, grille d'accords, graine de la mélodie, style de batterie, de basse et d'arpège. Changez la graine (`Seed`) pour obtenir une autre mélodie sur les mêmes accords. Les bruitages se trouvent dans `RenderSfx()`.
 
-### Remplacer les visuels
+### Modifier les visuels
 
-Le jeu utilise volontairement les formes de base du moteur (cubes, cylindres, sphères, cônes) pour rester autonome. Pour un rendu plus riche, remplacez les meshes dans `AKQWorldBuilder` et `AKQPlayerPawn`, ou transformez ces classes en Blueprints. Pour ajuster l'éclairage, modifiez les intensités dans `AKQWorldBuilder::SpawnLighting`.
+- **Un personnage** : `FKQLowPolyMesh::AddCharacter` dans `KQLowPoly.cpp` dessine le modèle. Son apparence (couleurs, chapeau, accessoires) se règle avec `FKQCharacterStyle`. Le style de chaque rôle de PNJ est choisi dans `AKQWorldBuilder::AddNpc`, celui du héros dans `AKQPlayerPawn::RebuildModel`.
+- **Le décor d'une zone** : `AKQWorldBuilder::AddZoneProp` (plantes, arbres, serveurs, cristaux), et `GetZoneTheme` pour les couleurs de l'île.
+- **L'éclairage** : les intensités se trouvent dans `AKQWorldBuilder::SpawnLighting`.

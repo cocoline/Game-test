@@ -7,7 +7,8 @@
 
 class UCameraComponent;
 class USpringArmComponent;
-class UStaticMeshComponent;
+class UProceduralMeshComponent;
+class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
 UCLASS()
@@ -35,17 +36,9 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USceneComponent> Visual;
 
+	/** Modèle low poly du héros (reconstruit quand la couleur de classe change). */
 	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Body;
-
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Head;
-
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Visor;
-
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<UStaticMeshComponent> Halo;
+	TObjectPtr<UProceduralMeshComponent> Model;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USpringArmComponent> SpringArm;
@@ -54,14 +47,21 @@ private:
 	TObjectPtr<UCameraComponent> Camera;
 
 	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+	TObjectPtr<UMaterialInterface> BaseMaterial;
 
+	/** Matériaux du modèle, un par couleur. */
 	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> HeadMaterial;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
+
+	FLinearColor BodyColor = FLinearColor(0.15f, 0.55f, 1.f);
+	void RebuildModel();
 
 	FVector MoveFrom = FVector::ZeroVector;
 	FVector MoveTo = FVector::ZeroVector;
 	float MoveAlpha = 1.f;
 	bool bMoving = false;
 	float TargetYaw = 0.f;
+	float CurrentYaw = 0.f;
+	/** Alterne le sens du dandinement à chaque pas. */
+	float StepSide = 1.f;
 };

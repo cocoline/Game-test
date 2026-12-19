@@ -4,8 +4,8 @@
 #include "KQGameMode.h"
 #include "KQTypes.h"
 #include "Camera/CameraComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
+#include "KQLowPoly.h"
+#include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -22,10 +22,8 @@ AKQPlayerPawn::AKQPlayerPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	BaseMaterial = Material.Object;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
@@ -33,31 +31,9 @@ AKQPlayerPawn::AKQPlayerPawn()
 	Visual = CreateDefaultSubobject<USceneComponent>(TEXT("Visual"));
 	Visual->SetupAttachment(Root);
 
-	auto SetupMesh = [&](UStaticMeshComponent* Mesh, UStaticMesh* Asset, const FVector& Location, const FVector& Scale)
-	{
-		Mesh->SetupAttachment(Visual);
-		Mesh->SetStaticMesh(Asset);
-		Mesh->SetRelativeLocation(Location);
-		Mesh->SetRelativeScale3D(Scale);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (Material.Object)
-		{
-			Mesh->SetMaterial(0, Material.Object);
-		}
-	};
-
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	SetupMesh(Body, Cylinder.Object, FVector(0.f, 0.f, 40.f), FVector(0.55f, 0.55f, 0.8f));
-
-	Head = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Head"));
-	SetupMesh(Head, Sphere.Object, FVector(0.f, 0.f, 105.f), FVector(0.5f, 0.5f, 0.5f));
-
-	// La visière indique la direction du regard (+X local).
-	Visor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Visor"));
-	SetupMesh(Visor, Cube.Object, FVector(22.f, 0.f, 108.f), FVector(0.12f, 0.36f, 0.12f));
-
-	Halo = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Halo"));
-	SetupMesh(Halo, Cylinder.Object, FVector(0.f, 0.f, 2.f), FVector(0.85f, 0.85f, 0.02f));
+	Model = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Model"));
+	Model->SetupAttachment(Visual);
+	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
 	SpringArm->SetupAttachment(Root);
@@ -76,30 +52,49 @@ AKQPlayerPawn::AKQPlayerPawn()
 void AKQPlayerPawn::BeginPlay()
 {
 	Super::BeginPlay();
-
-	BodyMaterial = Body->CreateDynamicMaterialInstance(0);
-	HeadMaterial = Head->CreateDynamicMaterialInstance(0);
-	if (UMaterialInstanceDynamic* VisorMaterial = Visor->CreateDynamicMaterialInstance(0))
-	{
-		VisorMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.1f, 1.f, 0.9f));
-	}
-	if (UMaterialInstanceDynamic* HaloMaterial = Halo->CreateDynamicMaterialInstance(0))
-	{
-		HaloMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 1.f, 1.f));
-	}
-	SetBodyColor(FLinearColor(0.15f, 0.55f, 1.f));
+	RebuildModel();
 }
 
 void AKQPlayerPawn::SetBodyColor(const FLinearColor& Color)
 {
-	if (BodyMaterial)
+	BodyColor = Color;
+	RebuildModel();
+}
+
+void AKQPlayerPawn::RebuildModel()
+{
+	if (!Model || !BaseMaterial)
 	{
-		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+		return;
 	}
-	if (HeadMaterial)
+
+	FKQCharacterStyle Style;
+	Style.Body = BodyColor;
+	Style.Legs = FLinearColor(0.1f, 0.11f, 0.18f);
+	Style.Hair = FLinearColor(0.12f, 0.08f, 0.06f);
+	Style.Accent = FLinearColor(0.1f, 1.f, 0.9f);
+	Style.Headgear = EKQHeadgear::Hair;
+	Style.bVisor = true;
+	Style.bBackpack = true;
+
+	FKQLowPolyMesh Mesh;
+	// Anneau lumineux au sol : repère le héros d'un coup d'œil.
+	Mesh.AddPrism(FVector(0.f, 0.f, 2.f), 38.f, 36.f, 2.f, 8, FLinearColor(0.85f, 0.95f, 1.f), 22.5f);
+	Mesh.AddPrism(FVector(0.f, 0.f, 2.5f), 30.f, 30.f, 2.f, 8, FLinearColor(0.03f, 0.03f, 0.05f), 22.5f);
+	Mesh.AddCharacter(FVector::ZeroVector, 0.f, Style, 1.15f);
+
+	Materials.Reset();
+	Mesh.Commit(Model, [this](const FLinearColor& Color) -> UMaterialInterface*
 	{
-		HeadMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.85f, 0.75f));
-	}
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		if (!MID)
+		{
+			return BaseMaterial;
+		}
+		MID->SetVectorParameterValue(TEXT("Color"), Color);
+		Materials.Add(MID);
+		return MID;
+	});
 }
 
 void AKQPlayerPawn::Tick(float DeltaSeconds)
@@ -115,6 +110,7 @@ void AKQPlayerPawn::Tick(float DeltaSeconds)
 		if (MoveAlpha >= 1.f)
 		{
 			bMoving = false;
+			StepSide = -StepSide;
 			SetActorLocation(MoveTo);
 			if (AKQGameMode* GM = GetWorld()->GetAuthGameMode<AKQGameMode>())
 			{
@@ -123,10 +119,14 @@ void AKQPlayerPawn::Tick(float DeltaSeconds)
 		}
 	}
 
-	// Rotation douce vers la direction du regard
-	const FRotator Current = Visual->GetRelativeRotation();
-	const FRotator Wanted(0.f, TargetYaw, 0.f);
-	Visual->SetRelativeRotation(FMath::RInterpTo(Current, Wanted, DeltaSeconds, 18.f));
+	// Rotation douce vers la direction du regard, dandinement pendant la marche
+	CurrentYaw = FMath::RInterpTo(FRotator(0.f, CurrentYaw, 0.f), FRotator(0.f, TargetYaw, 0.f), DeltaSeconds, 18.f).Yaw;
+	const float Waddle = bMoving ? FMath::Sin(MoveAlpha * PI) * 8.f * StepSide : 0.f;
+	Visual->SetRelativeRotation(FRotator(0.f, CurrentYaw, Waddle));
+
+	// Légère respiration au repos
+	const float Breath = bMoving ? 0.f : FMath::Sin(GetWorld()->GetTimeSeconds() * 3.f) * 0.015f;
+	Visual->SetRelativeScale3D(FVector(1.f, 1.f, 1.f + Breath));
 }
 
 void AKQPlayerPawn::MoveToTile(FIntPoint Tile)
