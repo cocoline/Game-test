@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "Games",
+	"Description": "Kernel Quest - un RPG au coeur de la machine",
+	"Modules": [
+		{
+			"Name": "KernelQuest",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
