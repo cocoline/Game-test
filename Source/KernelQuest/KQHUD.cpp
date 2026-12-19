@@ -470,15 +470,84 @@ void AKQHUD::DrawExploration()
 	Txt(bMax ? FString(TEXT("XP MAX")) : FString::Printf(TEXT("XP %d / %d"), D.XP, AKQGameMode::XPToNext(D.Level)),
 		520.f, 196.f, 20.f, ColGrey, EKQAlign::Right);
 
-	// Objectif
-	const FString Objective = GM->GetMainObjective();
-	const TArray<FString> ObjLines = WrapText(Objective, 22.f, 470.f);
-	const float ObjH = 56.f + ObjLines.Num() * 28.f;
-	Frame(20.f, 252.f, 520.f, ObjH, ColPanel, WithAlpha(ColYellow, 0.7f), 2.f);
-	Txt(TEXT("OBJECTIF"), 40.f, 262.f, 22.f, ColYellow);
-	for (int32 i = 0; i < ObjLines.Num(); ++i)
+	// Suivi des quêtes : en cours ou à rendre. Les quêtes terminées disparaissent.
+	struct FTrackerEntry
 	{
-		Txt(ObjLines[i], 40.f, 294.f + i * 28.f, 22.f, ColWhite);
+		FString Title;
+		FLinearColor TitleColor;
+		TArray<FString> Lines;
+		FLinearColor LineColor;
+	};
+	const FKQDatabase& DB = FKQDatabase::Get();
+	const float TrackerTextW = 470.f;
+	TArray<FTrackerEntry> Entries;
+	const TArray<FName> Tracked = GM->GetTrackedQuests();
+
+	bool bHasMain = false;
+	for (const FName& Id : Tracked)
+	{
+		const FKQQuestDef* Def = DB.FindQuest(Id);
+		bHasMain |= Def && Def->bMain;
+	}
+	const FString MainObjective = GM->GetMainObjective();
+	if (!bHasMain && !GM->HasFlag(FKQDatabase::FlagBossFinal()))
+	{
+		// Aucune quête principale acceptée : on indique quoi faire ensuite.
+		Entries.Add({ TEXT("Quête principale"), ColYellow, WrapText(MainObjective, 20.f, TrackerTextW), ColGrey });
+	}
+
+	for (const FName& Id : Tracked)
+	{
+		const FKQQuestDef* Def = DB.FindQuest(Id);
+		const FKQQuestProgress* P = GM->FindQuestProgress(Id);
+		if (!Def || !P)
+		{
+			continue;
+		}
+		FTrackerEntry Entry;
+		Entry.Title = Def->Title;
+		Entry.TitleColor = Def->bMain ? ColYellow : ColAccent;
+		if (P->State == EKQQuestState::ReadyToTurnIn)
+		{
+			const FString Giver = GM->GetQuestGiverName(Id);
+			Entry.Lines = WrapText(Giver.IsEmpty() ? FString(TEXT("Objectif atteint !"))
+				: FString::Printf(TEXT("Objectif atteint ! Retournez voir %s."), *Giver), 20.f, TrackerTextW);
+			Entry.LineColor = ColGreen;
+		}
+		else if (const FKQEnemyDef* Target = DB.FindEnemy(Def->TargetEnemy))
+		{
+			Entry.Lines.Add(FString::Printf(TEXT("%s supprimés : %d / %d"), *Target->Name, P->Progress, Def->Count));
+			Entry.LineColor = ColWhite;
+		}
+		else
+		{
+			Entry.Lines = WrapText(Def->Desc, 20.f, TrackerTextW);
+			Entry.LineColor = ColGrey;
+		}
+		Entries.Add(Entry);
+	}
+
+	if (Entries.Num() > 0)
+	{
+		float PanelH = 50.f;
+		for (const FTrackerEntry& Entry : Entries)
+		{
+			PanelH += 30.f + Entry.Lines.Num() * 25.f + 10.f;
+		}
+		Frame(20.f, 252.f, 520.f, PanelH, ColPanel, WithAlpha(ColYellow, 0.7f), 2.f);
+		Txt(TEXT("QUÊTES"), 40.f, 262.f, 22.f, ColYellow);
+		float LineY = 298.f;
+		for (const FTrackerEntry& Entry : Entries)
+		{
+			Txt(Entry.Title, 40.f, LineY, 23.f, Entry.TitleColor);
+			LineY += 30.f;
+			for (const FString& Line : Entry.Lines)
+			{
+				Txt(Line, 52.f, LineY, 20.f, Entry.LineColor);
+				LineY += 25.f;
+			}
+			LineY += 10.f;
+		}
 	}
 
 	DrawMinimap(1540.f, 20.f, 360.f, 260.f);

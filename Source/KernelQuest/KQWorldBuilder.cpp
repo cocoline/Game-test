@@ -262,13 +262,22 @@ void AKQWorldBuilder::Build(const AKQGameMode* GameMode)
 					MakeMesh(SphereMesh, Npc.Color * 1.2f, P + FVector(0.f, 0.f, 115.f), FVector(0.45f, 0.45f, 0.45f));
 
 					// Marqueur au-dessus des PNJ importants
+					// "!" quête disponible, "?" quête à rendre, rien une fois les quêtes du PNJ terminées.
 					FString Marker;
+					FColor MarkerColor(255, 220, 60);
 					if (Npc.Role == EKQNpcRole::Shop) { Marker = TEXT("$"); }
 					else if (Npc.Role == EKQNpcRole::Healer) { Marker = TEXT("+"); }
-					else if (Npc.Role == EKQNpcRole::QuestGiver) { Marker = TEXT("!"); }
+					else if (Npc.Role == EKQNpcRole::QuestGiver)
+					{
+						Marker = GameMode->GetNpcQuestMarker(Npc);
+						if (Marker == TEXT("?"))
+						{
+							MarkerColor = FColor(80, 255, 120);
+						}
+					}
 					if (!Marker.IsEmpty())
 					{
-						MakeLabel(Marker, P + FVector(0.f, 0.f, 215.f), FColor(255, 220, 60), 48.f);
+						MakeLabel(Marker, P + FVector(0.f, 0.f, 215.f), MarkerColor, 48.f);
 					}
 					MakeLabel(Npc.Name, P + FVector(0.f, 0.f, 168.f), FColor::White, 24.f);
 				}

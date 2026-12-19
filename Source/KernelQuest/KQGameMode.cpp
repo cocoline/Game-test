@@ -99,6 +99,11 @@ void AKQGameMode::SetState(EKQGameState NewState)
 	if (NewState == EKQGameState::Exploration)
 	{
 		InputBlockedUntil = GetWorld()->GetTimeSeconds() + 0.2f;
+		if (bWorldDirty)
+		{
+			bWorldDirty = false;
+			RebuildWorld();
+		}
 	}
 }
 
@@ -368,6 +373,66 @@ FString AKQGameMode::GetMainObjective() const
 		}
 	}
 	return TEXT("Le système est sécurisé.");
+}
+
+TArray<FName> AKQGameMode::GetTrackedQuests() const
+{
+	const FKQDatabase& DB = FKQDatabase::Get();
+	TArray<FName> Result;
+	// Quêtes principales d'abord, puis secondaires.
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		for (const FName& Id : DB.QuestOrder)
+		{
+			const FKQQuestDef* Def = DB.FindQuest(Id);
+			const EKQQuestState QS = GetQuestState(Id);
+			if (Def && Def->bMain == (Pass == 0) && (QS == EKQQuestState::Active || QS == EKQQuestState::ReadyToTurnIn))
+			{
+				Result.Add(Id);
+			}
+		}
+	}
+	return Result;
+}
+
+FString AKQGameMode::GetQuestGiverName(FName QuestId) const
+{
+	for (const FKQMapDef& Map : FKQDatabase::Get().Maps)
+	{
+		for (const FKQNpcDef& Npc : Map.Npcs)
+		{
+			if (Npc.Quests.Contains(QuestId))
+			{
+				return Npc.Name;
+			}
+		}
+	}
+	return FString();
+}
+
+FString AKQGameMode::GetNpcQuestMarker(const FKQNpcDef& Npc) const
+{
+	// Même logique que InteractNpc : la première quête non terminée du PNJ décide.
+	for (const FName& QuestId : Npc.Quests)
+	{
+		const FKQQuestDef* Def = FKQDatabase::Get().FindQuest(QuestId);
+		if (!Def)
+		{
+			continue;
+		}
+		switch (GetQuestState(QuestId))
+		{
+		case EKQQuestState::Completed:
+			continue;
+		case EKQQuestState::ReadyToTurnIn:
+			return TEXT("?");
+		case EKQQuestState::Active:
+			return FString();
+		case EKQQuestState::NotStarted:
+			return (Def->Prereq.IsNone() || GetQuestState(Def->Prereq) == EKQQuestState::Completed) ? FString(TEXT("!")) : FString();
+		}
+	}
+	return FString();
 }
 
 TCHAR AKQGameMode::GetTile(int32 X, int32 Y) const
@@ -1009,6 +1074,7 @@ void AKQGameMode::AcceptQuest(FName QuestId, TArray<FString>& OutLines)
 	FKQQuestProgress& P = GetOrAddQuest(QuestId);
 	P.State = EKQQuestState::Active;
 	P.Progress = 0;
+	bWorldDirty = true;
 	OutLines.Add(FString::Printf(TEXT("Nouvelle quête : %s"), *Def->Title));
 	if (!Def->TargetFlag.IsNone() && HasFlag(Def->TargetFlag))
 	{
@@ -1027,6 +1093,7 @@ void AKQGameMode::CompleteQuest(FName QuestId, TArray<FString>& OutLines)
 	}
 	OutLines.Append(Def->CompleteLines);
 	GetOrAddQuest(QuestId).State = EKQQuestState::Completed;
+	bWorldDirty = true;
 	OutLines.Add(FString::Printf(TEXT("Quête terminée : %s"), *Def->Title));
 
 	TArray<FString> Rewards;
@@ -1064,6 +1131,7 @@ void AKQGameMode::RefreshFlagQuests()
 		if (Def && !Def->TargetFlag.IsNone() && HasFlag(Def->TargetFlag))
 		{
 			P.State = EKQQuestState::ReadyToTurnIn;
+			bWorldDirty = true;
 			Notify(FString::Printf(TEXT("Objectif accompli : %s"), *Def->Title));
 		}
 	}
@@ -1109,6 +1177,7 @@ void AKQGameMode::ApplyVictory(const TArray<FName>& Killed, int32 XP, int32 Gold
 				if (P.Progress >= Def->Count)
 				{
 					P.State = EKQQuestState::ReadyToTurnIn;
+					bWorldDirty = true;
 				}
 				Changed.AddUnique(P.QuestId);
 			}

@@ -11,6 +11,7 @@ class AKQPlayerPawn;
 class AKQWorldBuilder;
 struct FKQMapDef;
 struct FKQClassDef;
+struct FKQNpcDef;
 
 /** Onglets du menu principal. */
 UENUM()
@@ -103,6 +104,12 @@ public:
 	const FKQQuestProgress* FindQuestProgress(FName QuestId) const;
 	/** Texte de l'objectif principal en cours, pour le HUD. */
 	FString GetMainObjective() const;
+	/** Quêtes à afficher à l'écran : en cours ou à rendre (les terminées disparaissent). */
+	TArray<FName> GetTrackedQuests() const;
+	/** Nom du PNJ qui donne la quête (pour "retourner voir ..."). */
+	FString GetQuestGiverName(FName QuestId) const;
+	/** "!" = quête disponible, "?" = quête à rendre, vide sinon. */
+	FString GetNpcQuestMarker(const FKQNpcDef& Npc) const;
 
 	/** Tuile effective (coffres ouverts et boss vaincus remplacés par du sol). */
 	TCHAR GetTile(int32 X, int32 Y) const;
@@ -125,6 +132,8 @@ private:
 	TObjectPtr<AKQWorldBuilder> WorldBuilder;
 
 	bool bInitialized = false;
+	/** Les marqueurs des PNJ doivent être redessinés au retour en exploration. */
+	bool bWorldDirty = false;
 	mutable bool bSaveExistsCache = false;
 	mutable float SaveCheckTime = -100.f;
 	bool bCurrentFightIsBoss = false;
