@@ -1,4 +1,4 @@
-// Kernel Quest - pion du héros : déplacement case par case et caméra isométrique
+﻿// Kernel Quest - pion du héros : déplacement case par case et caméra isométrique
 #include "KQPlayerPawn.h"
 #include "KQUtils.h"
 #include "KQGameMode.h"

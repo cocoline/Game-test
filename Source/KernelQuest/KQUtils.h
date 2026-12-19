@@ -1,4 +1,4 @@
-// Kernel Quest - utilitaires (hors réflexion Unreal)
+﻿// Kernel Quest - utilitaires (hors réflexion Unreal)
 #pragma once
 
 #include "CoreMinimal.h"

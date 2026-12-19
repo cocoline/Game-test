@@ -1,4 +1,4 @@
-// Kernel Quest - construction procédurale du monde 3D à partir des cartes ASCII
+﻿// Kernel Quest - construction procédurale du monde 3D à partir des cartes ASCII
 #pragma once
 
 #include "CoreMinimal.h"

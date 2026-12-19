@@ -1,4 +1,4 @@
-// Kernel Quest - types partagés (énumérations, statistiques, données de sauvegarde)
+﻿// Kernel Quest - types partagés (énumérations, statistiques, données de sauvegarde)
 #pragma once
 
 #include "CoreMinimal.h"

@@ -1,4 +1,4 @@
-// Kernel Quest - contenu du jeu
+﻿// Kernel Quest - contenu du jeu
 #include "KQDatabase.h"
 
 const FKQDatabase& FKQDatabase::Get()

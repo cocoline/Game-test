@@ -1,4 +1,4 @@
-// Kernel Quest - contrôleur : clavier (AZERTY et QWERTY) et manette
+﻿// Kernel Quest - contrôleur : clavier (AZERTY et QWERTY) et manette
 #include "KQPlayerController.h"
 #include "KQGameMode.h"
 #include "Components/InputComponent.h"

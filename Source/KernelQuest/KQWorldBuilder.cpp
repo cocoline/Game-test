@@ -1,4 +1,4 @@
-// Kernel Quest - construction procédurale du monde 3D à partir des cartes ASCII
+﻿// Kernel Quest - construction procédurale du monde 3D à partir des cartes ASCII
 #include "KQWorldBuilder.h"
 #include "KQUtils.h"
 #include "KQDatabase.h"

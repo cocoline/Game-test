@@ -1,4 +1,4 @@
-// Kernel Quest - combat au tour par tour
+﻿// Kernel Quest - combat au tour par tour
 #include "KQCombat.h"
 #include "KQUtils.h"
 #include "KQGameMode.h"

@@ -1,4 +1,4 @@
-// Kernel Quest - pion du héros : déplacement case par case et caméra isométrique
+﻿// Kernel Quest - pion du héros : déplacement case par case et caméra isométrique
 #pragma once
 
 #include "CoreMinimal.h"

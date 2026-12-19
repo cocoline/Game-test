@@ -1,4 +1,4 @@
-#include "KernelQuest.h"
+﻿#include "KernelQuest.h"
 #include "Modules/ModuleManager.h"
 
 DEFINE_LOG_CATEGORY(LogKernelQuest);

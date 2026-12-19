@@ -1,4 +1,4 @@
-// Kernel Quest - contrôleur : clavier (AZERTY et QWERTY) et manette
+﻿// Kernel Quest - contrôleur : clavier (AZERTY et QWERTY) et manette
 #pragma once
 
 #include "CoreMinimal.h"

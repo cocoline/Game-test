@@ -1,4 +1,4 @@
-// Kernel Quest - interface complète dessinée sur le Canvas (aucun asset UMG requis)
+﻿// Kernel Quest - interface complète dessinée sur le Canvas (aucun asset UMG requis)
 #pragma once
 
 #include "CoreMinimal.h"

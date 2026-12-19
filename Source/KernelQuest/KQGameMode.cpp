@@ -1,4 +1,4 @@
-// Kernel Quest - mode de jeu : machine à états et règles du RPG
+﻿// Kernel Quest - mode de jeu : machine à états et règles du RPG
 #include "KQGameMode.h"
 #include "KQUtils.h"
 #include "KernelQuest.h"

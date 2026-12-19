@@ -1,4 +1,4 @@
-// Kernel Quest - sauvegarde
+﻿// Kernel Quest - sauvegarde
 #pragma once
 
 #include "CoreMinimal.h"

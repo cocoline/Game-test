@@ -1,4 +1,4 @@
-// Kernel Quest - base de données du contenu (classes, compétences, objets, menaces, quêtes, cartes)
+﻿// Kernel Quest - base de données du contenu (classes, compétences, objets, menaces, quêtes, cartes)
 #pragma once
 
 #include "CoreMinimal.h"
