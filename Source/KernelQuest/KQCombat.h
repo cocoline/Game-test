@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "KQTypes.h"
+#include "KQSynth.h"
 #include "KQCombat.generated.h"
 
 class AKQGameMode;
@@ -91,6 +92,9 @@ private:
 	TObjectPtr<AKQGameMode> GameMode;
 
 	EKQActionType PendingAction = EKQActionType::Attack;
+	/** Décalage des bruitages d'un même tour, pour qu'ils s'enchaînent au lieu de se superposer. */
+	float SfxDelay = 0.f;
+	void Sfx(KQSynth::Sfx Effect);
 	FName PendingId;
 
 	void AddLog(const FString& Line);

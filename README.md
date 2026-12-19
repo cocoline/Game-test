@@ -101,7 +101,15 @@ Chaque zone contient aussi :
 - Sauvegarde et chargement (`USaveGame`), option *Continuer* sur l'écran titre.
 - Game over façon écran bleu : redémarrage au Bureau (perte de la moitié des octets) ou rechargement de la sauvegarde.
 - Écran de fin avec statistiques (temps de jeu, combats, niveau…).
-- Minicarte, objectif en cours, notifications, transitions en fondu.
+- Minicarte, suivi des quêtes en cours, notifications, transitions en fondu.
+
+### Musique et bruitages
+
+Tout le son est **synthétisé par le code** au lancement du jeu, façon console 8 bits. Il n'y a aucun fichier audio.
+
+- **11 musiques** : écran titre, une par zone (Bureau, Réseau Local, Datacenter, Noyau), combat, boss, jingle de victoire, game over et fin. Chaque mélodie est composée à partir d'une grille d'accords et d'une graine fixe : elle est donc identique à chaque partie.
+- **21 bruitages** : curseur, validation, dialogue, coups, critiques, esquives, soins, altérations, coffres, pièces, sauvegarde, téléporteurs, rencontres, montée de niveau, quête terminée…
+- **Réglage du volume** : menu → onglet *Système* → *Volume musique* / *Volume effets*. Chaque appui fait passer le volume de 100 à 75, 50, 25, puis 0 %. Les réglages sont conservés entre les parties.
 
 ---
 
@@ -121,6 +129,8 @@ Tout se trouve dans `Source/KernelQuest/` :
 | `KQPlayerController.h/.cpp` | Entrées clavier (AZERTY et QWERTY) et manette |
 | `KQHUD.h/.cpp` | Toute l'interface, dessinée sur le Canvas |
 | `KQSaveGame.h/.cpp` | Objet de sauvegarde |
+| `KQSynth.h/.cpp` | Synthétiseur chiptune en C++ standard : séquenceur, compositeur de mélodies, bruitages |
+| `KQAudio.h/.cpp` | Diffuse le son dans Unreal (`USoundWaveProcedural`), règle les volumes |
 
 ### Ajouter du contenu
 
@@ -134,6 +144,10 @@ Tout se passe dans `KQDatabase.cpp` :
   - `~` flux de données (infranchissable), `T` obstacle ;
   - `C` coffre, `S` terminal de sauvegarde, `B` boss ;
   - `1`–`9` PNJ (index dans `Npcs`), `a`–`z` téléporteurs (définis dans `Warps`).
+
+### Modifier la musique
+
+Dans `KQSynth.cpp`, la fonction `MakeTrackDefs()` décrit chaque morceau : tempo, tonalité, grille d'accords, graine de la mélodie, style de batterie, de basse et d'arpège. Changez la graine (`Seed`) pour obtenir une autre mélodie sur les mêmes accords. Les bruitages se trouvent dans `RenderSfx()`.
 
 ### Remplacer les visuels
 

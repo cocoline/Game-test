@@ -1,5 +1,6 @@
 ﻿// Kernel Quest - mode de jeu : machine à états et règles du RPG
 #include "KQGameMode.h"
+#include "KQAudio.h"
 #include "KQUtils.h"
 #include "KernelQuest.h"
 #include "KQDatabase.h"
@@ -51,6 +52,7 @@ void AKQGameMode::Tick(float DeltaSeconds)
 	}
 
 	FadeAlpha = FMath::Max(0.f, FadeAlpha - DeltaSeconds * 1.8f);
+	UpdateMusic();
 
 	const float Now = GetWorld()->GetTimeSeconds();
 	Toasts.RemoveAll([Now](const FKQToast& T) { return Now - T.Time > 4.f; });
@@ -76,6 +78,7 @@ void AKQGameMode::InitializeWorld()
 		return;
 	}
 	PC->Possess(HeroPawn);
+	Audio = World->SpawnActor<AKQAudioManager>(AKQAudioManager::StaticClass(), FTransform::Identity, Params);
 
 	Combat = NewObject<UKQCombat>(this);
 
@@ -104,6 +107,91 @@ void AKQGameMode::SetState(EKQGameState NewState)
 			bWorldDirty = false;
 			RebuildWorld();
 		}
+	}
+}
+
+// ===========================================================================
+// Son
+// ===========================================================================
+void AKQGameMode::PlaySfx(KQSynth::Sfx Effect, float Delay)
+{
+	bSfxPlayedThisInput = true;
+	if (Audio)
+	{
+		Audio->PlaySfx(Effect, Delay);
+	}
+}
+
+void AKQGameMode::UpdateMusic()
+{
+	if (!Audio)
+	{
+		return;
+	}
+	using KQSynth::Music;
+	Music Track = Music::Title;
+	switch (State)
+	{
+	case EKQGameState::Title:
+	case EKQGameState::ClassSelect:
+		Track = Music::Title;
+		break;
+	case EKQGameState::GameOver:
+		Track = Music::GameOver;
+		break;
+	case EKQGameState::Ending:
+		Track = Music::Ending;
+		break;
+	case EKQGameState::Combat:
+		if (Combat && Combat->Phase == EKQCombatPhase::Victory)
+		{
+			Track = Music::Victory;
+		}
+		else if (Combat && Combat->Phase == EKQCombatPhase::Defeat)
+		{
+			Track = Music::GameOver;
+		}
+		else
+		{
+			Track = bCurrentFightIsBoss ? Music::Boss : Music::Battle;
+		}
+		break;
+	default:
+	{
+		// Dialogue juste après une victoire de boss : on laisse finir le jingle.
+		if (State == EKQGameState::Dialogue && Audio->GetMusic() == Music::Victory)
+		{
+			return;
+		}
+		static const Music ZoneTracks[] = { Music::Hub, Music::Lan, Music::Datacenter, Music::Kernel };
+		Track = ZoneTracks[FMath::Clamp(Data.MapIndex, 0, 3)];
+		break;
+	}
+	}
+	Audio->PlayMusic(Track);
+}
+
+void AKQGameMode::CycleVolume(bool bMusic)
+{
+	if (!Audio)
+	{
+		return;
+	}
+	const float Current = bMusic ? Audio->GetMusicVolume() : Audio->GetSfxVolume();
+	// 100 -> 75 -> 50 -> 25 -> 0 -> 100
+	int32 Step = FMath::RoundToInt(Current * 4.f) - 1;
+	if (Step < 0)
+	{
+		Step = 4;
+	}
+	const float NewVolume = static_cast<float>(Step) / 4.f;
+	if (bMusic)
+	{
+		Audio->SetMusicVolume(NewVolume);
+	}
+	else
+	{
+		Audio->SetSfxVolume(NewVolume);
 	}
 }
 
@@ -256,7 +344,14 @@ TArray<FString> AKQGameMode::GetGameOverOptions() const
 
 TArray<FString> AKQGameMode::GetSystemOptions() const
 {
-	return { TEXT("Charger la dernière sauvegarde"), TEXT("Retour à l'écran titre"), TEXT("Quitter le jeu") };
+	const float MusicVol = Audio ? Audio->GetMusicVolume() : 0.f;
+	const float SfxVol = Audio ? Audio->GetSfxVolume() : 0.f;
+	return {
+		TEXT("Charger la dernière sauvegarde"),
+		FString::Printf(TEXT("Volume musique : %d %%"), FMath::RoundToInt(MusicVol * 100.f)),
+		FString::Printf(TEXT("Volume effets : %d %%"), FMath::RoundToInt(SfxVol * 100.f)),
+		TEXT("Retour à l'écran titre"),
+		TEXT("Quitter le jeu") };
 }
 
 int32 AKQGameMode::XPToNext(int32 Level)
@@ -547,6 +642,7 @@ void AKQGameMode::GrantXP(int32 Amount, TArray<FString>& OutLines)
 		++Data.Level;
 		RestoreHero();
 		OutLines.Add(FString::Printf(TEXT("MISE À JOUR ! Niveau %d atteint. PV et RAM restaurés."), Data.Level));
+		PlaySfx(KQSynth::Sfx::LevelUp, 0.9f);
 		if (Class)
 		{
 			for (const FName& Id : Class->Skills)
@@ -578,10 +674,12 @@ void AKQGameMode::SaveGame()
 		bSaveExistsCache = true;
 		SaveCheckTime = GetWorld()->GetRealTimeSeconds();
 		Notify(TEXT("Partie sauvegardée."));
+		PlaySfx(KQSynth::Sfx::Save);
 	}
 	else
 	{
 		Notify(TEXT("Erreur d'écriture : sauvegarde impossible."));
+		PlaySfx(KQSynth::Sfx::Error);
 	}
 }
 
@@ -624,6 +722,9 @@ void AKQGameMode::HandleInput(EKQInput Input)
 		return;
 	}
 
+	const EKQGameState StateBefore = State;
+	bSfxPlayedThisInput = false;
+
 	switch (State)
 	{
 	case EKQGameState::Title:        HandleTitleInput(Input); break;
@@ -645,6 +746,45 @@ void AKQGameMode::HandleInput(EKQInput Input)
 	case EKQGameState::Shop:         HandleShopInput(Input); break;
 	case EKQGameState::GameOver:     HandleGameOverInput(Input); break;
 	case EKQGameState::Ending:       HandleEndingInput(Input); break;
+	}
+
+	// Son d'interface générique si l'action n'a pas joué de bruitage précis.
+	if (bSfxPlayedThisInput)
+	{
+		return;
+	}
+	const bool bDirection = Input == EKQInput::Up || Input == EKQInput::Down || Input == EKQInput::Left || Input == EKQInput::Right;
+	if (StateBefore == EKQGameState::Exploration)
+	{
+		if (State == EKQGameState::Menu)
+		{
+			PlaySfx(KQSynth::Sfx::Confirm);
+		}
+		else if (State == EKQGameState::Dialogue)
+		{
+			PlaySfx(KQSynth::Sfx::Talk);
+		}
+		return;
+	}
+	if (StateBefore == EKQGameState::Dialogue)
+	{
+		if (Input == EKQInput::Confirm || Input == EKQInput::Cancel)
+		{
+			PlaySfx(KQSynth::Sfx::Talk);
+		}
+		return;
+	}
+	if (bDirection)
+	{
+		PlaySfx(KQSynth::Sfx::Cursor);
+	}
+	else if (Input == EKQInput::Confirm)
+	{
+		PlaySfx(KQSynth::Sfx::Confirm);
+	}
+	else if (Input == EKQInput::Cancel || Input == EKQInput::Menu)
+	{
+		PlaySfx(KQSynth::Sfx::Cancel);
 	}
 }
 
@@ -792,10 +932,12 @@ void AKQGameMode::TryMove(FIntPoint Dir, bool bFreshPress)
 		{
 			if (bFreshPress)
 			{
+				PlaySfx(KQSynth::Sfx::Error);
 				StartDialogue({ Warp->LockedMessage });
 			}
 			return;
 		}
+		PlaySfx(KQSynth::Sfx::Warp);
 		ChangeMap(Warp->TargetMap, Warp->TargetPos);
 		InputBlockedUntil = GetWorld()->GetTimeSeconds() + 0.25f;
 		return;
@@ -897,6 +1039,7 @@ void AKQGameMode::InteractNpc(int32 NpcIndex)
 	case EKQNpcRole::Healer:
 	{
 		RestoreHero();
+		PlaySfx(KQSynth::Sfx::Heal);
 		TArray<FString> Lines = Npc.Lines;
 		Lines.Add(TEXT("Système : PV et RAM entièrement restaurés."));
 		StartDialogue(Lines);
@@ -956,6 +1099,10 @@ void AKQGameMode::InteractNpc(int32 NpcIndex)
 			}
 			break;
 		}
+		if (!bHandled)
+		{
+			PlaySfx(KQSynth::Sfx::Talk);
+		}
 		StartDialogue(bHandled ? Lines : Npc.Lines);
 		break;
 	}
@@ -973,6 +1120,7 @@ void AKQGameMode::OpenChest(FIntPoint Tile)
 	}
 
 	TArray<FString> Lines;
+	PlaySfx(KQSynth::Sfx::Chest);
 	Lines.Add(TEXT("Vous ouvrez une archive compressée... Extraction en cours."));
 	if (Map.Chests.IsValidIndex(Index))
 	{
@@ -1015,6 +1163,7 @@ void AKQGameMode::StartCombat(const TArray<FName>& EnemyIds, bool bBoss)
 	}
 	bCurrentFightIsBoss = bBoss;
 	StepsSinceBattle = 0;
+	PlaySfx(KQSynth::Sfx::Encounter);
 	Combat->Begin(this, EnemyIds, bBoss);
 	FadeAlpha = 0.7f;
 	SetState(EKQGameState::Combat);
@@ -1076,6 +1225,7 @@ void AKQGameMode::AcceptQuest(FName QuestId, TArray<FString>& OutLines)
 	P.Progress = 0;
 	bWorldDirty = true;
 	OutLines.Add(FString::Printf(TEXT("Nouvelle quête : %s"), *Def->Title));
+	PlaySfx(KQSynth::Sfx::Item);
 	if (!Def->TargetFlag.IsNone() && HasFlag(Def->TargetFlag))
 	{
 		P.State = EKQQuestState::ReadyToTurnIn;
@@ -1095,6 +1245,7 @@ void AKQGameMode::CompleteQuest(FName QuestId, TArray<FString>& OutLines)
 	GetOrAddQuest(QuestId).State = EKQQuestState::Completed;
 	bWorldDirty = true;
 	OutLines.Add(FString::Printf(TEXT("Quête terminée : %s"), *Def->Title));
+	PlaySfx(KQSynth::Sfx::QuestDone);
 
 	TArray<FString> Rewards;
 	if (Def->RewardGold > 0)
@@ -1133,6 +1284,7 @@ void AKQGameMode::RefreshFlagQuests()
 			P.State = EKQQuestState::ReadyToTurnIn;
 			bWorldDirty = true;
 			Notify(FString::Printf(TEXT("Objectif accompli : %s"), *Def->Title));
+			PlaySfx(KQSynth::Sfx::Item, 0.3f);
 		}
 	}
 }
@@ -1156,6 +1308,7 @@ void AKQGameMode::ApplyVictory(const TArray<FName>& Killed, int32 XP, int32 Gold
 		if (const FKQItemDef* Item = DB.FindItem(Drop))
 		{
 			AddItem(Drop, 1);
+			PlaySfx(KQSynth::Sfx::Coin, 0.7f);
 			OutLines.Add(FString::Printf(TEXT("Butin récupéré : %s"), *Item->Name));
 		}
 	}
@@ -1301,10 +1454,16 @@ void AKQGameMode::HandleMenuInput(EKQInput Input)
 			{
 				if (!LoadGame())
 				{
+					PlaySfx(KQSynth::Sfx::Error);
 					Notify(TEXT("Aucune sauvegarde trouvée."));
 				}
 			}
-			else if (MenuCursor == 1)
+			else if (MenuCursor == 1 || MenuCursor == 2)
+			{
+				CycleVolume(MenuCursor == 1);
+				PlaySfx(KQSynth::Sfx::Cursor);
+			}
+			else if (MenuCursor == 3)
 			{
 				HeroPawn->SetActorHiddenInGame(true);
 				TitleCursor = 0;
@@ -1333,6 +1492,7 @@ void AKQGameMode::UseItemFromMenu(FName ItemId)
 	case EKQItemEffect::HealHP:
 		if (Data.HP >= Stats.MaxHP)
 		{
+			PlaySfx(KQSynth::Sfx::Error);
 			Notify(TEXT("Vos PV sont déjà au maximum."));
 			return;
 		}
@@ -1341,6 +1501,7 @@ void AKQGameMode::UseItemFromMenu(FName ItemId)
 	case EKQItemEffect::HealRAM:
 		if (Data.RAM >= Stats.MaxRAM)
 		{
+			PlaySfx(KQSynth::Sfx::Error);
 			Notify(TEXT("Votre RAM est déjà au maximum."));
 			return;
 		}
@@ -1349,6 +1510,7 @@ void AKQGameMode::UseItemFromMenu(FName ItemId)
 	case EKQItemEffect::FullRestore:
 		if (Data.HP >= Stats.MaxHP && Data.RAM >= Stats.MaxRAM)
 		{
+			PlaySfx(KQSynth::Sfx::Error);
 			Notify(TEXT("Vos ressources sont déjà au maximum."));
 			return;
 		}
@@ -1356,13 +1518,15 @@ void AKQGameMode::UseItemFromMenu(FName ItemId)
 		break;
 	case EKQItemEffect::Cure:
 	case EKQItemEffect::DamageAll:
-		Notify(TEXT("Cet objet ne s'utilise qu'en combat."));
+		PlaySfx(KQSynth::Sfx::Error);
+			Notify(TEXT("Cet objet ne s'utilise qu'en combat."));
 		return;
 	default:
 		Notify(Item->Desc);
 		return;
 	}
 	RemoveItem(ItemId, 1);
+	PlaySfx(KQSynth::Sfx::Heal);
 	Notify(FString::Printf(TEXT("%s utilisé."), *Item->Name));
 }
 
@@ -1383,6 +1547,7 @@ void AKQGameMode::EquipItem(FName ItemId)
 	const FKQStats Stats = GetHeroStats();
 	Data.HP = FMath::Min(Data.HP, Stats.MaxHP);
 	Data.RAM = FMath::Min(Data.RAM, Stats.MaxRAM);
+	PlaySfx(KQSynth::Sfx::Buff);
 	Notify(FString::Printf(TEXT("Équipé : %s"), *Item->Name));
 }
 
@@ -1435,16 +1600,19 @@ void AKQGameMode::BuyItem(FName ItemId)
 	}
 	if (Data.Gold < Item->Price)
 	{
+		PlaySfx(KQSynth::Sfx::Error);
 		Notify(TEXT("Octets insuffisants."));
 		return;
 	}
 	if (GetItemCount(ItemId) >= 99)
 	{
+		PlaySfx(KQSynth::Sfx::Error);
 		Notify(TEXT("Inventaire plein pour cet objet."));
 		return;
 	}
 	Data.Gold -= Item->Price;
 	AddItem(ItemId, 1);
+	PlaySfx(KQSynth::Sfx::Coin);
 	Notify(FString::Printf(TEXT("Acheté : %s (-%d o)"), *Item->Name, Item->Price));
 }
 
@@ -1456,5 +1624,6 @@ void AKQGameMode::SellItem(FName ItemId)
 		return;
 	}
 	Data.Gold += Item->SellPrice();
+	PlaySfx(KQSynth::Sfx::Coin);
 	Notify(FString::Printf(TEXT("Vendu : %s (+%d o)"), *Item->Name, Item->SellPrice()));
 }

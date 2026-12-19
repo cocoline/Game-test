@@ -229,6 +229,15 @@ void UKQCombat::HandleInput(EKQInput Input)
 	}
 }
 
+void UKQCombat::Sfx(KQSynth::Sfx Effect)
+{
+	if (GameMode)
+	{
+		GameMode->PlaySfx(Effect, SfxDelay);
+	}
+	SfxDelay += 0.22f;
+}
+
 void UKQCombat::ChooseCommand()
 {
 	switch (Cursor)
@@ -243,6 +252,7 @@ void UKQCombat::ChooseCommand()
 		if (SkillList.Num() == 0)
 		{
 			AddLog(TEXT("Aucune compétence disponible."));
+			GameMode->PlaySfx(KQSynth::Sfx::Error);
 			return;
 		}
 		SubCursor = FMath::Clamp(SubCursor, 0, SkillList.Num() - 1);
@@ -253,6 +263,7 @@ void UKQCombat::ChooseCommand()
 		if (ItemList.Num() == 0)
 		{
 			AddLog(TEXT("Inventaire vide : aucun consommable."));
+			GameMode->PlaySfx(KQSynth::Sfx::Error);
 			return;
 		}
 		SubCursor = FMath::Clamp(SubCursor, 0, ItemList.Num() - 1);
@@ -262,6 +273,7 @@ void UKQCombat::ChooseCommand()
 		if (bBossFight)
 		{
 			AddLog(TEXT("Impossible de fuir : le processus est verrouillé !"));
+			GameMode->PlaySfx(KQSynth::Sfx::Error);
 			return;
 		}
 		PendingAction = EKQActionType::Flee;
@@ -284,6 +296,7 @@ void UKQCombat::ChooseSkill()
 	if (Hero.RAM < Skill->Cost)
 	{
 		AddLog(FString::Printf(TEXT("RAM insuffisante pour %s (%d requis)."), *Skill->Name, Skill->Cost));
+		GameMode->PlaySfx(KQSynth::Sfx::Error);
 		return;
 	}
 	PendingAction = EKQActionType::Skill;
@@ -328,6 +341,7 @@ void UKQCombat::BeginTargeting()
 // ---------------------------------------------------------------------------
 void UKQCombat::ExecuteRound(int32 TargetIndex)
 {
+	SfxDelay = 0.f;
 	ResolveHeroAction(TargetIndex);
 	if (Phase == EKQCombatPhase::Fled)
 	{
@@ -474,6 +488,7 @@ void UKQCombat::ResolveHeroAction(int32 TargetIndex)
 			break;
 		}
 		AddLog(FString::Printf(TEXT("%s utilise : %s."), *Hero.Name, *Item->Name));
+		Sfx(KQSynth::Sfx::Item);
 		switch (Item->Effect)
 		{
 		case EKQItemEffect::HealHP:
@@ -484,6 +499,7 @@ void UKQCombat::ResolveHeroAction(int32 TargetIndex)
 			const int32 Before = Hero.RAM;
 			Hero.RAM = FMath::Min(Hero.Stats.MaxRAM, Hero.RAM + Item->Value);
 			AddLog(FString::Printf(TEXT("+%d RAM."), Hero.RAM - Before));
+			Sfx(KQSynth::Sfx::Heal);
 			break;
 		}
 		case EKQItemEffect::Cure:
@@ -494,6 +510,7 @@ void UKQCombat::ResolveHeroAction(int32 TargetIndex)
 			Hero.HP = Hero.Stats.MaxHP;
 			Hero.RAM = Hero.Stats.MaxRAM;
 			AddLog(TEXT("PV et RAM entièrement restaurés."));
+			Sfx(KQSynth::Sfx::Heal);
 			break;
 		case EKQItemEffect::DamageAll:
 			for (FKQCombatant& E : Enemies)
@@ -503,9 +520,11 @@ void UKQCombat::ResolveHeroAction(int32 TargetIndex)
 					E.HP = FMath::Max(0, E.HP - Item->Value);
 					E.FlashTime = Now();
 					AddLog(FString::Printf(TEXT("%s subit %d dégâts."), *E.Name, Item->Value));
+					Sfx(KQSynth::Sfx::Hit);
 					if (!E.IsAlive())
 					{
 						AddLog(FString::Printf(TEXT("%s est supprimé !"), *E.Name));
+						Sfx(KQSynth::Sfx::EnemyDie);
 					}
 				}
 			}
@@ -534,12 +553,14 @@ void UKQCombat::ResolveHeroAction(int32 TargetIndex)
 		if (FMath::RandRange(0, 99) < Chance)
 		{
 			AddLog(TEXT("Vous coupez la connexion et prenez la fuite !"));
+			Sfx(KQSynth::Sfx::Warp);
 			SyncHeroToGame();
 			Phase = EKQCombatPhase::Fled;
 		}
 		else
 		{
 			AddLog(TEXT("Échec de la fuite : le port est bloqué !"));
+			Sfx(KQSynth::Sfx::Error);
 		}
 		break;
 	}
@@ -636,9 +657,14 @@ void UKQCombat::EndOfRound()
 			C.HP = FMath::Max(0, C.HP - Damage);
 			C.FlashTime = Now();
 			AddLog(FString::Printf(TEXT("L'infection ronge %s : -%d PV."), *C.Name, Damage));
+			Sfx(C.bPlayer ? KQSynth::Sfx::Hurt : KQSynth::Sfx::Debuff);
 			if (!C.IsAlive())
 			{
 				AddLog(FString::Printf(TEXT("%s succombe à l'infection !"), *C.Name));
+				if (!C.bPlayer)
+				{
+					Sfx(KQSynth::Sfx::EnemyDie);
+				}
 			}
 		}
 		for (FKQStatusInstance& S : C.Statuses)
@@ -689,6 +715,7 @@ int32 UKQCombat::DealDamage(FKQCombatant& Attacker, FKQCombatant& Target, float 
 	if (FMath::RandRange(0, 99) < Dodge)
 	{
 		AddLog(FString::Printf(TEXT("%s : %s esquive !"), *ActionName, *Target.Name));
+		Sfx(KQSynth::Sfx::Miss);
 		return 0;
 	}
 
@@ -732,12 +759,17 @@ int32 UKQCombat::DealDamage(FKQCombatant& Attacker, FKQCombatant& Target, float 
 		Line += TEXT(" - FAIBLESSE");
 	}
 	AddLog(Line + TEXT("."));
+	Sfx(Target.bPlayer ? KQSynth::Sfx::Hurt : (bCrit ? KQSynth::Sfx::Crit : KQSynth::Sfx::Hit));
 
 	if (!Target.IsAlive())
 	{
 		AddLog(Target.bPlayer
 			? FString::Printf(TEXT("%s est hors service !"), *Target.Name)
 			: FString::Printf(TEXT("%s est supprimé ! (rm -f)"), *Target.Name));
+		if (!Target.bPlayer)
+		{
+			Sfx(KQSynth::Sfx::EnemyDie);
+		}
 	}
 	return Final;
 }
@@ -749,6 +781,7 @@ void UKQCombat::ApplyStatus(FKQCombatant& Target, EKQStatus Status, int32 Turns)
 		return;
 	}
 	Target.AddStatus(Status, Turns);
+	Sfx(Status == EKQStatus::Bouclier || Status == EKQStatus::Overclock ? KQSynth::Sfx::Buff : KQSynth::Sfx::Debuff);
 	AddLog(FString::Printf(TEXT("%s : %s !"), *Target.Name, *KQ::StatusName(Status)));
 }
 
@@ -756,6 +789,7 @@ void UKQCombat::HealCombatant(FKQCombatant& Target, int32 Amount)
 {
 	const int32 Before = Target.HP;
 	Target.HP = FMath::Min(Target.Stats.MaxHP, Target.HP + FMath::Max(0, Amount));
+	Sfx(KQSynth::Sfx::Heal);
 	AddLog(FString::Printf(TEXT("%s récupère %d PV."), *Target.Name, Target.HP - Before));
 }
 

@@ -5,10 +5,12 @@
 #include "GameFramework/GameModeBase.h"
 #include "KQTypes.h"
 #include "KQCombat.h"
+#include "KQSynth.h"
 #include "KQGameMode.generated.h"
 
 class AKQPlayerPawn;
 class AKQWorldBuilder;
+class AKQAudioManager;
 struct FKQMapDef;
 struct FKQClassDef;
 struct FKQNpcDef;
@@ -120,6 +122,12 @@ public:
 	bool HasSaveGame() const;
 	void Notify(const FString& Text);
 
+	// ------------------------------------------------------------------ Son
+	/** Joue un bruitage (Delay en secondes). */
+	void PlaySfx(KQSynth::Sfx Effect, float Delay = 0.f);
+	/** Choisit la musique selon l'écran et la zone en cours. */
+	void UpdateMusic();
+
 	// ------------------------------------------------------------------ Combat
 	void ApplyVictory(const TArray<FName>& Killed, int32 XP, int32 Gold, const TArray<FName>& Drops, TArray<FString>& OutLines);
 	void OnCombatFinished(EKQCombatPhase Result);
@@ -130,6 +138,12 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<AKQWorldBuilder> WorldBuilder;
+
+	UPROPERTY()
+	TObjectPtr<AKQAudioManager> Audio;
+
+	/** Un bruitage précis a déjà été joué pour l'entrée en cours (sinon : son d'interface générique). */
+	bool bSfxPlayedThisInput = false;
 
 	bool bInitialized = false;
 	/** Les marqueurs des PNJ doivent être redessinés au retour en exploration. */
@@ -184,4 +198,5 @@ private:
 	void BuyItem(FName ItemId);
 	void SellItem(FName ItemId);
 	void QuitGame();
+	void CycleVolume(bool bMusic);
 };
